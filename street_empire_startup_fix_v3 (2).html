@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STREET EMPIRE — First Playable</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;color:#fff;font-family:Arial,sans-serif}
+  canvas{display:block}
+  #hud{position:fixed;top:14px;left:14px;z-index:5;background:#101820d9;padding:12px 15px;border:1px solid #ffffff35;border-radius:10px;line-height:1.55;min-width:175px}
+  #prompt{position:fixed;left:50%;bottom:95px;transform:translateX(-50%);background:#101820e8;padding:10px 16px;border-radius:8px;display:none;z-index:5}
+  #crosshair{position:fixed;left:50%;top:50%;width:5px;height:5px;border:1px solid #fff;border-radius:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none}
+  #overlay{position:fixed;inset:0;background:linear-gradient(#101820df,#101820f2);display:flex;align-items:center;justify-content:center;z-index:10;text-align:center;padding:24px}
+  #panel{max-width:560px;background:#17232c;border:1px solid #ffffff35;border-radius:16px;padding:28px;box-shadow:0 18px 60px #0008}
+  h1{margin:0 0 8px;font-size:clamp(32px,7vw,54px);letter-spacing:2px}
+  button{border:0;border-radius:9px;background:#e0a52b;color:#171717;font-weight:bold;padding:13px 20px;font-size:16px;cursor:pointer}
+  .muted{color:#c5d0d8;line-height:1.5}
+  #toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:#16232ddd;padding:10px 16px;border-radius:8px;z-index:8;display:none}
+  #help{position:fixed;right:14px;bottom:14px;background:#101820d9;border:1px solid #ffffff35;border-radius:10px;padding:10px 13px;z-index:5;font-size:13px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="hud"> <b>STREET EMPIRE</b><br>Cash: <span id="cash">$2,500</span><br>Business: <span id="business">Not owned</span><br>Day: 1</div>
+<div id="crosshair"></div><div id="prompt"></div><div id="toast"></div>
+<div id="help">WASD: move · Mouse: look<br>Shift: sprint · Space: jump<br>E: interact · Esc: pause/unlock</div>
+<div id="overlay"><div id="panel"><h1>STREET EMPIRE</h1><p class="muted">A small open-world business and city-life game. Explore the neighborhood, meet people, and buy your first property.</p><p class="muted"><b>First playable build</b><br>Click below, then use WASD and your mouse.</p><button id="start">ENTER THE CITY</button><p class="muted" style="font-size:12px">Runs in your browser. Internet is needed to load the 3D engine.</p></div></div>
+<script>
+window.addEventListener('error', function(e){
+  const panel=document.getElementById('panel');
+  if(panel){let msg=document.getElementById('startup-error');if(!msg){msg=document.createElement('p');msg.id='startup-error';msg.style.cssText='color:#ffb4a8;font-weight:bold;line-height:1.4';panel.appendChild(msg)}msg.textContent='The 3D game could not start: '+(e.message||'browser graphics or script error')+'. Try reloading this page.';}
+});
+window.addEventListener('unhandledrejection', function(e){
+  const panel=document.getElementById('panel');
+  if(panel){let msg=document.getElementById('startup-error');if(!msg){msg=document.createElement('p');msg.id='startup-error';msg.style.cssText='color:#ffb4a8;font-weight:bold;line-height:1.4';panel.appendChild(msg)}msg.textContent='The 3D game could not start: '+String(e.reason||'module loading error')+'. Try reloading this page.';}
+});
+document.addEventListener('DOMContentLoaded',()=>{
+ const b=document.getElementById('start');
+ if(b)b.addEventListener('click',()=>{b.textContent='STARTING CITY…';setTimeout(()=>{if(document.getElementById('overlay').style.display!=='none' && !document.getElementById('startup-error')){b.textContent='ENTER THE CITY';const p=document.createElement('p');p.id='startup-error';p.style.cssText='color:#ffb4a8;font-weight:bold';p.textContent='The game startup script did not finish loading. Reload the page and check your internet connection.';document.getElementById('panel').appendChild(p)}},4000)});
+});
+</script>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc4dc);
+scene.fog = new THREE.Fog(0x9fc4dc, 65, 190);
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, .1, 300);
+camera.position.set(0,1.7,12);
+const renderer = new THREE.WebGLRenderer({antialias:false, powerPreference:'low-power', failIfMajorPerformanceCaveat:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.0));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdcecff,0x41483b,1.35));
+const ambient = new THREE.AmbientLight(0xffffff,0.28); scene.add(ambient);
+const sun = new THREE.DirectionalLight(0xffe2b8,3.1); sun.position.set(-35,65,25); sun.castShadow=false; scene.add(sun);
+
+const mat=(color,roughness=.9)=>new THREE.MeshStandardMaterial({color,roughness});
+function proceduralTexture(base, line, speckle=true){
+ const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');
+ x.fillStyle=base;x.fillRect(0,0,512,512);
+ for(let i=0;i<2600;i++){const a=Math.random();x.fillStyle=a>.5?line:'rgba(255,255,255,.035)';x.globalAlpha=.12+Math.random()*.18;x.fillRect(Math.random()*512,Math.random()*512,1+Math.random()*5,1+Math.random()*3)}
+ if(speckle){x.globalAlpha=.18;x.strokeStyle='#111';for(let i=0;i<90;i++){let xx=Math.random()*512,yy=Math.random()*512;x.beginPath();x.moveTo(xx,yy);x.lineTo(xx+8+Math.random()*35,yy+Math.random()*2);x.stroke()}}
+ x.globalAlpha=1;const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+const asphaltTex=proceduralTexture('#34383b','#55595b');
+asphaltTex.repeat.set(12,2);
+const concreteTex=proceduralTexture('#a5a39b','#77756f',false);concreteTex.repeat.set(4,4);
+const brickTex=proceduralTexture('#8a6250','#b48a70',false);brickTex.repeat.set(2,3);
+const asphalt=new THREE.MeshStandardMaterial({map:asphaltTex,roughness:.98});
+const sidewalk=new THREE.MeshStandardMaterial({map:concreteTex,roughness:1});
+const white=mat(0xe6e1d4), glass=new THREE.MeshPhysicalMaterial({color:0x8db7c7,roughness:.12,metalness:.35,transparent:true,opacity:.83,clearcoat:1,clearcoatRoughness:.08});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),grass); ground.rotation.x=-Math.PI/2; ground.position.y=-.08; ground.receiveShadow=true; scene.add(ground);
+function box(x,y,z,w,h,d,material,shadow=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y+h/2,z);m.castShadow=shadow;m.receiveShadow=true;scene.add(m);return m}
+function road(x,z,w,d){
+ box(x,-.02,z,w,.16,d,asphalt,false);
+ if(w>d){
+  box(x,z===0?.07:.07,z,w,.12,d,sidewalk,false);
+  for(let xx=x-w/2+3;xx<x+w/2-2;xx+=8)box(xx,.075,z,3,.025,.14,white,false);
+  box(x,.07,z-d/2+1,w,.05,.22,mat(0xb9b7ae),false);box(x,.07,z+d/2-1,w,.05,.22,mat(0xb9b7ae),false);
+ }else{
+  for(let zz=z-d/2+3;zz<z+d/2-2;zz+=8)box(x,.075,zz,.14,.025,3,white,false);
+  box(x-d/2+1,.07,z,.22,.05,d,mat(0xb9b7ae),false);box(x+d/2-1,.07,z,.22,.05,d,mat(0xb9b7ae),false);
+ }
+}
+road(0,0,150,12);road(0,0,12,150);road(-42,-35,12,75);road(42,35,12,75);road(-42,35,75,12);road(42,-35,75,12);
+function building(x,z,w,d,h,color,name,signColor=0xd7a43a){
+ const wallMat=new THREE.MeshStandardMaterial({color,roughness:.82,map:brickTex});
+ const body=box(x,0,z,w,h,d,wallMat);
+ box(x,h,z,w+.8,.45,d+.8,mat(0x34383d));
+ box(x,h+.24,z,w+.35,.12,d+.35,mat(0x77736b));
+ // Recessed-looking window bays, dark frames, reflective glass and facade bands.
+ const floors=Math.max(1,Math.floor((h-2.5)/2.65));
+ for(let floor=0;floor<floors;floor++){
+  const yy=2.0+floor*2.65;
+  for(let xx=x-w/2+1.35;xx<x+w/2-1;xx+=2.7){
+   for(const side of [-1,1]){
+    const zz=z+side*(d/2+.055);
+    const frame=new THREE.Mesh(new THREE.BoxGeometry(1.28,1.52,.16),mat(0x343a3e));frame.position.set(xx,yy,zz);scene.add(frame);
+    const pane=new THREE.Mesh(new THREE.BoxGeometry(1.04,1.28,.07),glass);pane.position.set(xx,yy,zz+side*.095);scene.add(pane);
+    const sill=new THREE.Mesh(new THREE.BoxGeometry(1.4,.12,.24),mat(0xb4aaa0));sill.position.set(xx,yy-.82,zz+side*.06);scene.add(sill);
+   }
+  }
+  const band=box(x,yy-1.05,z,w+.12,.13,d+.12,mat(0x77736b),false);
+ }
+ // Front entrance, canopy and sign.
+ const front=z-d/2-.16;
+ const door=new THREE.Mesh(new THREE.BoxGeometry(1.45,2.5,.16),mat(0x26333a));door.position.set(x,.0+1.25,front);scene.add(door);
+ const doorGlass=new THREE.Mesh(new THREE.BoxGeometry(1.05,2.05,.08),glass);doorGlass.position.set(x,1.3,front-.1);scene.add(doorGlass);
+ box(x,2.75,front,3.8,.18,.9,mat(0x3e4549),false);
+ const sign=box(x,3.55,front-.05,Math.min(w-1, name.length*.43+1.5),.72,.22,mat(signColor),false);
+ const label=makeLabel(name);label.position.set(x,3.55,front-.19);scene.add(label);
+ // Rooftop HVAC units.
+ for(let k=0;k<2;k++){const unit=box(x-w*.25+k*w*.5,h+.48,z,1.7,.85,1.35,mat(0x777d80));}
+ return {x,z,w,d,h,name,body};
+}
+function makeLabel(text){const c=document.createElement('canvas');c.width=512;c.height=96;const ctx=c.getContext('2d');ctx.fillStyle='#171d22';ctx.fillRect(0,0,512,96);ctx.fillStyle='#fff';ctx.font='bold 42px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,49);const t=new THREE.CanvasTexture(c);const m=new THREE.Mesh(new THREE.PlaneGeometry( Math.min(11,text.length*.34+1),1.6),new THREE.MeshBasicMaterial({map:t,transparent:false,side:THREE.DoubleSide}));return m}
+const properties=[];
+properties.push(building(-23,-23,17,15,10,0x9b795b,'CORNER MARKET'));
+building(24,-23,19,15,15,0x8b9299,'CITY APARTMENTS');
+building(-23,24,17,16,12,0x9a9a83,'AUTO REPAIR');
+building(24,24,20,16,9,0x9a6c55,'WAREHOUSE');
+building(-65,-18,19,17,13,0x7e8d9a,'COMMUNITY CLINIC');
+building(65,18,20,18,12,0x9b8a70,'DINER');
+building(-65,48,22,17,10,0x8a987a,'GROCERY');
+building(65,-48,22,18,16,0x8c7b9b,'DOWNTOWN HOTEL');
+for(let i=0;i<18;i++){const x=(i%6)*23-58,z=Math.floor(i/6)*23-72; if(Math.abs(x)<14||Math.abs(z)<14)continue;box(x,0,z,10,5,9,mat(i%2?0xb9a58b:0x9b9d9e));box(x,5,z,10,.4,9,mat(0x55565a));}
+function tree(x,z){const trunk=box(x,0,z,.7,3,.7,mat(0x60432d));const crown=new THREE.Mesh(new THREE.SphereGeometry(2.3,8,7),mat(0x3e7047));crown.position.set(x,4,z);crown.castShadow=true;scene.add(crown)}
+for(let x=-90;x<=90;x+=15){tree(x,-88);tree(x,88)}for(let z=-75;z<=75;z+=18){tree(-92,z);tree(92,z)}
+
+// Street dressing: sidewalks, curbside lamps, parked cars and small urban details.
+function streetLamp(x,z){
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,6,8),mat(0x343a3d));pole.position.set(x,3,z);scene.add(pole);
+ const arm=box(x+.55,5.85,z,.95,.12,.12,mat(0x343a3d),false);
+ const head=new THREE.Mesh(new THREE.BoxGeometry(.55,.18,.32),new THREE.MeshStandardMaterial({color:0xffe7ad,emissive:0xffd27a,emissiveIntensity:.35}));head.position.set(x+1,5.75,z);scene.add(head);
+}
+function parkedCar(x,z,color){
+ const body=box(x,.55,z,4.4,1.05,2.05,mat(color,.48));
+ const cabin=box(x-.15,1.35,z,2.35,.85,1.72,mat(0x303a40,.35));
+ const wind=new THREE.Mesh(new THREE.BoxGeometry(2.05,.62,1.55),glass);wind.position.set(x-.15,1.38,z);scene.add(wind);
+ for(const wx of [-1.35,1.35])for(const wz of [-1,1]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.22,12),mat(0x17191b));wheel.rotation.z=Math.PI/2;wheel.position.set(x+wx,.43,z+wz);scene.add(wheel)}
+}
+for(let x=-68;x<=68;x+=22){streetLamp(x,-8);streetLamp(x,8)}
+parkedCar(-48,-9,0x8b3030);parkedCar(49,9,0x263e58);parkedCar(-8,-47,0x777b7e);parkedCar(8,47,0xb18a38);
+\n// Player and simple collision against city blocks
+const player={pos:new THREE.Vector3(0,1.7,12),vel:new THREE.Vector3(),yaw:0,pitch:0,onGround:true};
+const keys={};let locked=false,paused=true,cash=2500,owns=false,nearProperty=false;
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyE'&&!e.repeat)interact();if(e.code==='Escape'){paused=true;document.exitPointerLock?.();showOverlay('PAUSED','Click RESUME to return to the city.');}});
+addEventListener('keyup',e=>keys[e.code]=false);
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;if(!locked&&!paused) {paused=true;showOverlay('MOUSE UNLOCKED','Click RESUME to lock the mouse and continue.')}});
+document.addEventListener('mousemove',e=>{if(!locked||paused)return;player.yaw-=e.movementX*.0022;player.pitch-=e.movementY*.0022;player.pitch=Math.max(-1.35,Math.min(1.35,player.pitch));});
+function showOverlay(title,desc){const o=document.getElementById('overlay');o.style.display='flex';document.querySelector('#panel h1').textContent=title;document.querySelector('#panel .muted').textContent=desc;document.getElementById('start').textContent=title==='PAUSED'?'RESUME':'ENTER THE CITY';}
+function begin(){paused=false;document.getElementById('overlay').style.display='none';renderer.domElement.requestPointerLock?.();}
+document.getElementById('start').onclick=begin;
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display='none',2600)}
+function interact(){if(!nearProperty)return;if(!owns){if(cash>=1800){cash-=1800;owns=true;document.getElementById('cash').textContent='$'+cash.toLocaleString();document.getElementById('business').textContent='Corner Market';toast('You bought the Corner Market! Your first business is yours.')}else toast('You need $1,800 to buy this property.')}else toast('Your market is yours. Business upgrades are coming soon!')}
+function collides(x,z){for(const b of scene.userData.blocks||[]){if(Math.abs(x-b.x)<b.w/2+0.7&&Math.abs(z-b.z)<b.d/2+0.7)return true}return false}
+scene.userData.blocks=[{x:-23,z:-23,w:17,d:15},{x:24,z:-23,w:19,d:15},{x:-23,z:24,w:17,d:16},{x:24,z:24,w:20,d:16},{x:-65,z:-18,w:19,d:17},{x:65,z:18,w:20,d:18},{x:-65,z:48,w:22,d:17},{x:65,z:-48,w:22,d:18}];
+const clock=new THREE.Clock();
+function update(dt){
+ if(!paused){const forward=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));const right=new THREE.Vector3(Math.cos(player.yaw),0,-Math.sin(player.yaw));let move=new THREE.Vector3();if(keys.KeyW)move.add(forward);if(keys.KeyS)move.sub(forward);if(keys.KeyD)move.add(right);if(keys.KeyA)move.sub(right);if(move.lengthSq())move.normalize().multiplyScalar((keys.ShiftLeft?10:6)*dt);
+ let nx=player.pos.x+move.x,nz=player.pos.z+move.z;if(!collides(nx,player.pos.z))player.pos.x=nx;if(!collides(player.pos.x,nz))player.pos.z=nz;
+ if(keys.Space&&player.onGround){player.vel.y=7;player.onGround=false}player.vel.y-=18*dt;player.pos.y+=player.vel.y*dt;if(player.pos.y<1.7){player.pos.y=1.7;player.vel.y=0;player.onGround=true}
+ camera.position.copy(player.pos);camera.rotation.order='YXZ';camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;
+ const dist=Math.hypot(player.pos.x+23,player.pos.z+23);nearProperty=dist<12&&!owns;
+ document.getElementById('prompt').style.display=nearProperty?'block':'none';document.getElementById('prompt').textContent=nearProperty?'Press E to buy Corner Market — $1,800':owns&&dist<12?'Press E to manage Corner Market':'';
+ if(owns&&Math.floor(performance.now()/30000)!==update.lastPay){update.lastPay=Math.floor(performance.now()/30000);cash+=75;document.getElementById('cash').textContent='$'+cash.toLocaleString();toast('Corner Market earned $75.')}
+ }
+}
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);update(dt);renderer.render(scene,camera)}animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
